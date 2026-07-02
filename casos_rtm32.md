@@ -63,7 +63,7 @@ Documentación de pruebas realizadas sobre el procesador STX4 utilizando el debu
 | LBX | R | Bug parcial | Resultado va a rt en vez de rd |
 | LBUX | R | Bug parcial | Resultado va a rt en vez de rd |
 | JALR | R | Bug parcial | Link siempre va a R0 en vez de rt |
-| LHU | I | Bug parcial | Lee 1 byte en vez de 2 |
+| LHU | I | Funciona | Bug en v0.4, corregido en version posterior |
 | CFS | R | No implementada | Ejecuta sin excepcion pero no hace nada |
 | CTS | R | No implementada | Ejecuta sin excepcion pero no hace nada |
 | ADDI | I | Funciona | Bug en v0.4, corregido en version posterior |
@@ -1242,6 +1242,70 @@ Anduve en la version corregida. LUI funciona correctamente (R[rt] = ZC(ims)).
 
 ---
 
+---
+
+# Caso 32 — LHU
+
+## Descripcion
+Testeo de LHU (load halfword unsigned, tipo I). Esta instruccion fallaba en v0.4 leyendo 1 byte con extension de signo en vez de 2 bytes sin extension. Corregida en version posterior.
+
+## Instrucciones
+- LHU
+
+## Precondiciones
+- mem[0x0] = 0x000080FF (bit15=1 para distinguir de LH que extiende con signo)
+- LHU $2, 0($zero) codificado como 0x68040000
+
+## Code
+```
+reset
+set r1 0x000080FF
+set [0x0] 0x50020000
+set pc 0x0
+step 1
+set [0x4] 0x68040000
+set pc 0x4
+step 1
+registers
+```
+
+## Postcondiciones
+- R[2] = 0x000080FF. Esperado: carga 2 bytes sin extension de signo. Correcto.
+- Last Memory Operation Size=2. Correcto.
+- CAUSE = 0x0. Sin excepcion.
+
+## Conclusiones
+Anduve en la version corregida. LHU funciona correctamente (R[rt] = ZE(M[EA][15:0])).
+
+---
+
+# Nota sobre el comando examine
+
+En la version corregida el profe actualizo el comando examine con muchas mas opciones. La sintaxis es:
+
+```
+examine [/<format><size>] <address> <count>
+```
+
+Opciones de formato: x (hex), t (binario), d (decimal), o (octal), s (string)
+Opciones de tamano: w (word/4 bytes), h (halfword/2 bytes), b (byte)
+
+Ejemplos probados con mem[0x10] = 0xDEADBEEF:
+```
+examine /xw 0x10 1   ->  0xDEADBEEF
+examine /xh 0x10 1   ->  0xBEEF
+examine /xb 0x10 1   ->  0xEF
+examine /tb 0x10 1   ->  0b1110_1111
+examine /dw 0x10 1   ->  -559038737
+examine /ow 0x10 1   ->  0o33653337357
+examine /sw 0x10 1   ->  '.'
+examine /xw 0x0  4   ->  muestra 4 palabras consecutivas en una linea
+```
+
+El formato binario muestra separadores de nibble (0b1110_1111) lo que facilita la lectura. El formato string muestra '.' para caracteres no imprimibles. Direcciones no alineadas generan error.
+
+---
+
 # Bugs encontrados
 
 ## Bug 1 — Variantes unsigned no implementadas
@@ -1278,14 +1342,28 @@ step 1
 
 Ambas instrucciones se ejecutan sin excepcion pero no realizan ninguna operacion. CTS no modifica el registro especial destino y CFS no copia el valor al registro general.
 
-## Bug 5 — LHU lee 1 byte en vez de 2
+## Bug 5 — LHU lee 1 byte en vez de 2 (corregido en version posterior)
 
-LHU (load halfword unsigned) reporta Size=1 en Last Memory Operation y el valor leido corresponde a 1 byte en vez de 2. Ademas el valor leido se extiende con signo en vez de con ceros, lo cual contradice la semantica "unsigned".
+LHU (load halfword unsigned) leia 1 byte en vez de 2 y extendia con signo en vez de con ceros en la version v0.4, comportandose como LB. El profe confirmo que el problema era que el encoding del LHU no estaba implementado y continuaba a una seccion del codigo que no correspondia. Corregido en version posterior.
 
+Prueba en version con bug:
 ```
-# Con mem[0] = 0x000080FF:
-# LHU $2, 0($zero) -> R[2] = 0xFFFFFFFF
-# Esperado: R[2] = 0x000080FF (sin extension de signo, 2 bytes)
+# LHU con mem[0] = 0x000080FF
+# Resultado v0.4: R[2] = 0xFFFFFFFF, Size=1
+```
+
+Prueba en version corregida:
+```
+reset
+set r1 0x000080FF
+set [0x0] 0x50020000
+set pc 0x0
+step 1
+set [0x4] 0x68040000
+set pc 0x4
+step 1
+registers
+# Resultado: R[2] = 0x000080FF, Size=2. Correcto.
 ```
 
 ## Bug 6 — SW reporta Size=2 en el log del debugger
