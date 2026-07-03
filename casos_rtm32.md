@@ -43,7 +43,7 @@ Documentación de pruebas realizadas sobre el procesador STX4 utilizando el debu
 | ORI | L | Funciona | |
 | XORI | L | Funciona | |
 | LW | I | Funciona | |
-| SW | I | Funciona | Size reportado como 2 en el log pero dato correcto |
+| SW | I | Funciona | Bug de Size=2 en el log corregido en version posterior |
 | SH | I | Funciona | |
 | SB | I | Funciona | |
 | LH | I | Funciona | |
@@ -780,7 +780,41 @@ registers
 - LBU: R[2] = 0x000000FF. Esperado: sin extension de signo. Correcto.
 
 ## Conclusiones
-Anduvieron todas. Las instrucciones de acceso a memoria funcionan correctamente. Se observo que SW reporta Size=2 en el log del debugger pero el dato escrito en memoria es correcto.
+Anduvieron todas. Las instrucciones de acceso a memoria funcionan correctamente. Se observo que SW reportaba Size=2 en el log del debugger (en vez de Size=4) pero el dato escrito en memoria era correcto. Ver Caso 20b para la re-verificacion en la version corregida.
+
+---
+
+# Caso 20b — SW (re-verificacion, bug de Size corregido)
+
+## Descripcion
+Re-testeo de SW luego del comunicado del profesor indicando que se corrigio el bug de logging en la version nueva de la maquina (mismo PDF con reorganizacion de registros que no afecta la codificacion).
+
+## Instrucciones
+- SW
+
+## Precondiciones
+- R1 = 0x12345678
+- SW $1, 0($zero) codificado como 0x48020000 en [0x0]
+- PC en 0x0 tras reset
+
+## Code
+```
+reset
+set r1 0x12345678
+set [0x0] 0x48020000
+set pc 0x0
+step 1
+examine 0x0
+registers
+```
+
+## Postcondiciones
+- examine 0x0 = 0x12345678. Dato correcto.
+- registers -> Last Memory Operation: Address=0x00000000, Size=0x00000004, Type=WRITE. Esperado: Size=4 (palabra completa). Correcto.
+- Nota: en esta version, el detalle de "Last Memory Operation" ya no se imprime automaticamente tras `step 1`, hay que consultarlo con `registers`.
+
+## Conclusiones
+Bug corregido. SW ahora reporta correctamente Size=0x00000004 en el log del debugger, coincidiendo con el dato escrito en memoria. Confirmado por el profesor en el comunicado de la nueva version de la maquina.
 
 ---
 
@@ -1366,7 +1400,7 @@ registers
 # Resultado: R[2] = 0x000080FF, Size=2. Correcto.
 ```
 
-## Bug 6 — SW reporta Size=2 en el log del debugger
+## Bug 6 — SW reporta Size=2 en el log del debugger (CORREGIDO)
 
-SW escribe correctamente los 4 bytes en memoria (verificado con examine), pero Last Memory Operation reporta Size=0x00000002 en vez de Size=0x00000004. Se considera un bug del logging del debugger, no de la instruccion en si.
+SW escribia correctamente los 4 bytes en memoria (verificado con examine), pero Last Memory Operation reportaba Size=0x00000002 en vez de Size=0x00000004. Era un bug del logging del debugger, no de la instruccion en si. Corregido por el profesor en la version nueva de la maquina (ver Caso 20b): ahora reporta Size=0x00000004 correctamente.
 
